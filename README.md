@@ -23,7 +23,7 @@ curl -fsS https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev/health
 ## انتشار فرانت‌اند
 
 1. در GitHub یک repository جدید بسازید.
-2. محتویات این پروژه را در ریشه آن قرار دهید. در `docs/config.mjs` مقدار `WORKER_URL` را با آدرس HTTPS واقعی Worker تنظیم کنید؛ یا آن را خالی بگذارید و در UI وارد کنید.
+2. محتویات این پروژه را در ریشه آن قرار دهید. در `docs/chat-config.js` مقدار `WORKER_URL` را با آدرس HTTPS واقعی Worker تنظیم کنید؛ یا آن را خالی بگذارید و در UI وارد کنید.
 3. فایل‌ها را push کنید. در Settings → Pages → Build and deployment → Source گزینه GitHub Actions را انتخاب کنید. اگر اولین workflow قبل از تنظیم Pages شکست خورد، آن را دوباره اجرا کنید.
 
 ```bash
@@ -57,7 +57,7 @@ Workflow فایل‌های `docs/` را پس از تست منتشر می‌کن�
 
 ```bash
 node --test tests/*.test.mjs
-node --check docs/app.mjs
+node --check docs/chat-client.js
 node --check worker/src/index.mjs
 ```
 

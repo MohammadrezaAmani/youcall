@@ -22,8 +22,9 @@ export async function open(key,scope,packet) {
 }
 export function directPair(stats) {
  let pair;
- for(const r of stats.values()) if(r.type==='transport'&&r.selectedCandidatePairId) {pair=stats.get(r.selectedCandidatePairId);break;}
- if(!pair) {const pairs=[...stats.values()].filter(r=>r.type==='candidate-pair'&&r.state==='succeeded'&&(r.selected===true||r.nominated===true));if(pairs.length===1) pair=pairs[0];}
+ const records=[];stats.forEach(r=>records.push(r));
+ for(const r of records) if(r.type==='transport'&&r.selectedCandidatePairId) {pair=stats.get(r.selectedCandidatePairId);break;}
+ if(!pair) {const pairs=records.filter(r=>r.type==='candidate-pair'&&r.state==='succeeded'&&(r.selected===true||r.nominated===true));if(pairs.length===1) pair=pairs[0];}
  if(!pair||pair.state!=='succeeded') return null;
  const a=stats.get(pair.localCandidateId),b=stats.get(pair.remoteCandidateId),allowed=['host','srflx','prflx'];
  if(!allowed.includes(a?.candidateType)||!allowed.includes(b?.candidateType)) return null;
