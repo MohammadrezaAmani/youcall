@@ -30,3 +30,18 @@ export function directPair(stats) {
  if(!allowed.includes(a?.candidateType)||!allowed.includes(b?.candidateType)) return null;
  return {local:a.candidateType,remote:b.candidateType,protocol:a.protocol||'unknown',rtt:pair.currentRoundTripTime};
 }
+
+// Older WebKit versions can omit the selected pair in getStats(). Use the
+// actual ICE transport's selected pair, never an arbitrary succeeded pair.
+export function candidateType(c) {
+ const t=c?.type||c?.candidateType||/\btyp (host|srflx|prflx|relay)\b/i.exec(c?.candidate||'')?.[1];
+ return typeof t==='string'?t.toLowerCase():null;
+}
+export function selectedDirectPair(pc) {
+ try {
+  const pair=pc.sctp?.transport?.iceTransport?.getSelectedCandidatePair?.();
+  const a=candidateType(pair?.local),b=candidateType(pair?.remote),allowed=['host','srflx','prflx'];
+  if(!allowed.includes(a)||!allowed.includes(b))return null;
+  return {local:a,remote:b,protocol:pair.local.protocol||'unknown',rtt:undefined};
+ } catch {return null;}
+}

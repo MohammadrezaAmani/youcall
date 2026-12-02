@@ -25,4 +25,6 @@ test('client starts with configured Worker and creates an invitation on click', 
   socket.onerror(); // simulated unreachable worker: surface a visible error and cancel timer
   assert.match(get('error').textContent,/Worker/);
   assert.equal(get('retry').hidden,false);
+  assert.match(get('diagnosticText').textContent,/Stage: signaling/);
+  assert.equal(get('diagnostics').hidden,false);
 });
