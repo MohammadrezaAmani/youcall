@@ -24,9 +24,16 @@ jobs:
           node-version: '22'
       - name: Run unit tests
         run: node --test tests/*.test.mjs
+      - name: Build commit-specific Pages release
+        run: node scripts/build-pages.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs
+          path: _site
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: Show exact release URL
+        env:
+          PAGE_URL: ${{ steps.deployment.outputs.page_url }}
+        run: |
+          printf '### Fresh client URL\n\n%s/releases/%s/\n' "${PAGE_URL%/}" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
