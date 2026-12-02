@@ -1,0 +1,20 @@
+services:
+  signaling:
+    build: ./server
+    restart: unless-stopped
+    ports:
+      - "443:8443/tcp"
+    environment:
+      TLS_CERT: /etc/letsencrypt/live/85.198.15.17/fullchain.pem
+      TLS_KEY: /etc/letsencrypt/live/85.198.15.17/privkey.pem
+    volumes:
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    logging:
+      driver: none
+  stun:
+    image: coturn/coturn:4.6.3
+    network_mode: host
+    restart: unless-stopped
+    command: ["-n", "--stun-only", "--no-tls", "--no-dtls", "--no-tcp", "--no-cli", "--listening-port=3478", "--listening-ip=0.0.0.0", "--no-multicast-peers"]
+    logging:
+      driver: none
