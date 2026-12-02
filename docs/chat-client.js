@@ -1,20 +1,20 @@
-import {WORKER_URL,STUN_SERVERS} from './chat-config.js?v=5';
-import {random,roomKeys,seal,open,directPair,selectedDirectPair,candidateType} from './chat-crypto.js?v=5';
-import {waitForIceGathering,countSDPCandidates} from './chat-ice.js?v=5';
+import {WORKER_URL,STUN_SERVERS} from './chat-config.js?v=6';
+import {random,roomKeys,seal,open,directPair,selectedDirectPair,candidateType} from './chat-crypto.js?v=6';
+import {waitForIceGathering,countSDPCandidates,validatePeerDescription,BUILD} from './chat-ice.js?v=6';
 const $=id=>document.getElementById(id);
 let secret='',keys,endpoint='',active=null,epoch=0;
 const status=(text,online=false)=>{$('status').textContent=text;$('status').classList.toggle('online',online);};
 function enable(v){$('message').disabled=!v;$('send').disabled=!v;}
 function workerURL(value){const u=new URL(value);if(!['https:','wss:'].includes(u.protocol)||u.username||u.password||u.search||u.hash||u.pathname!=='/')throw Error('آدرس HTTPS ریشه Worker را وارد کنید.');return `wss://${u.host}`;}
-function inviteURL(){const u=new URL(location.href);u.search='';u.hash=new URLSearchParams({key:secret,worker:endpoint});return u.href;}
+function inviteURL(){const u=new URL(location.href);u.search='';u.searchParams.set('v',BUILD);u.hash=new URLSearchParams({key:secret,worker:endpoint});return u.href;}
 function showInvite(){ $('invite').value=inviteURL();$('inviteBox').hidden=false; }
 function resetSession(){epoch++;const s=active;active=null;if(s){clearTimeout(s.timeout);clearInterval(s.poll);s.ws?.close();s.dc?.close();s.pc?.close();}enable(false);$('route').textContent='—';$('rtt').textContent='—';$('signalState').textContent='قطع';}
-function fail(text){if(active){active.diag.failure=text;renderDiagnostics(active);}resetSession();$('details').hidden=true;$('create').disabled=false;$('join').disabled=false;$('retry').disabled=false;status('اتصال برقرار نیست');$('setup').hidden=false;$('retry').hidden=!secret;$('newRoom').hidden=!secret;$('error').textContent=text;$('failureReport').hidden=false;$('failureReport').textContent=$('diagnosticText').textContent||'Build: v5 / No active session';$('copyFailure').hidden=false;}
+function fail(text){if(active){active.diag.failure=text;renderDiagnostics(active);}resetSession();$('details').hidden=true;$('create').disabled=false;$('join').disabled=false;$('retry').disabled=false;status('اتصال برقرار نیست');$('setup').hidden=false;$('retry').hidden=!secret;$('newRoom').hidden=!secret;$('error').textContent=text;$('failureReport').hidden=false;$('failureReport').textContent=$('diagnosticText').textContent||'Build: v6 / No active session';$('copyFailure').hidden=false;}
 function renderDiagnostics(s){
  const d=s.diag, pc=s.pc;
  $('diagnostics').hidden=false;
  const counts=side=>['host','srflx','prflx','unknown'].map(t=>`${t}: ${d[side][t]||0}`).join(' | ');
- $('diagnosticText').textContent=[`Build: v5`, `WebSocket before cleanup: ${['connecting','open','closing','closed'][s.ws?.readyState]||'unknown'}`, `Failure: ${d.failure||'none'}`,`ICE: ${pc?.iceConnectionState||'new'} / gathering: ${pc?.iceGatheringState||'new'}`,`Peer: ${pc?.connectionState||'unknown'} / Data: ${s.dc?.readyState||'none'}`,`SDP: local ${d.localSDP?'yes':'no'} / remote ${d.remoteSDP?'yes':'no'}`,`STUN configuration: ${STUN_SERVERS.join(', ')}`,`Local (events): ${counts('local')}`,`Remote (trickle): ${counts('remote')}`,`Local SDP candidates: ${JSON.stringify(d.localSDPCounts||{})}`,`Remote SDP candidates: ${JSON.stringify(d.remoteSDPCounts||{})}`,`STUN: ${d.errors.join(', ')||'no reported error'}`,`Direct verified: ${s.pathOK?'yes':'no'} / Auth: ${s.hello&&s.ack?'yes':'no'}`,`Stage: ${d.stage}`].join('\n');
+ $('diagnosticText').textContent=[`Build: v6`, `WebSocket before cleanup: ${['connecting','open','closing','closed'][s.ws?.readyState]||'unknown'}`, `Failure: ${d.failure||'none'}`,`ICE: ${pc?.iceConnectionState||'new'} / gathering: ${pc?.iceGatheringState||'new'}`,`Peer: ${pc?.connectionState||'unknown'} / Data: ${s.dc?.readyState||'none'}`,`SDP: local ${d.localSDP?'yes':'no'} / remote ${d.remoteSDP?'yes':'no'}`,`STUN configuration: ${STUN_SERVERS.join(', ')}`,`Local (events): ${counts('local')}`,`Remote build: ${d.remoteBuild||'not received'}`,`Local SDP candidates: ${JSON.stringify(d.localSDPCounts||{})}`,`Remote SDP candidates: ${JSON.stringify(d.remoteSDPCounts||{})}`,`STUN: ${d.errors.join(', ')||'no reported error'}`,`Direct verified: ${s.pathOK?'yes':'no'} / Auth: ${s.hello&&s.ack?'yes':'no'}`,`Stage: ${d.stage}`].join('\n');
 }
 function stage(s,value,caption){if(!current(s))return;s.diag.stage=value;if(caption&&!s.connected)status(caption);renderDiagnostics(s);}
 function countCandidate(s,side,candidate){const t=candidateType(candidate)||'unknown';s.diag[side][t]=(s.diag[side][t]||0)+1;renderDiagnostics(s);}
@@ -60,24 +60,31 @@ async function sendDescription(s){
  s.diag.localSDPCounts=countSDPCandidates(sdp);
  if(s.diag.localSDPCounts.relay)throw Error('Relay candidate not allowed');
  stage(s,'sending full SDP','در حال تبادل مسیرهای کامل اتصال…');
- await signal(s,{kind:'sdp',description:{type,sdp}});
+ await signal(s,{kind:'sdp',build:BUILD,description:{type,sdp}});
  requireCurrent(s);s.diag.localSDP=true;renderDiagnostics(s);
 }
 async function handleSignal(s,p){requireCurrent(s);if(p.t==='waiting'){status('منتظر ورود نفر دوم…');return;}
  if(p.t==='ready'){if(s.session||![0,1].includes(p.role)||typeof p.session!=='string'||!/^[-a-f0-9]{36}$/.test(p.session))throw Error('Invalid ready');s.role=p.role;s.session=p.session;status('در حال برقراری ارتباط مستقیم…');clearTimeout(s.timeout);s.timeout=setTimeout(()=>{if(current(s)&&!s.connected)fail('زمان اتصال مستقیم تمام شد. گزارش تشخیص را بررسی کنید و در صورت نیاز اینترنت دیگری را امتحان کنید.');},65000);await negotiate(s);return;}
  if(p.t==='left'){if(!s.pc)fail('طرف مقابل خارج شد.');return;}
  if(p.t!=='signal'||!s.pc||s.seenSignal.has(p.iv))throw Error('Invalid signaling');const v=await open(keys.signal,scope(s,'signal',1-s.role),p);requireCurrent(s);s.seenSignal.add(p.iv);
- if(v.kind==='sdp'){if(s.pc.remoteDescription||v.description?.type!==(s.role===1?'offer':'answer')||typeof v.description.sdp!=='string'||/\btyp relay\b/i.test(v.description.sdp))throw Error('Invalid SDP');await s.pc.setRemoteDescription(v.description);s.diag.remoteSDP=true;s.diag.remoteSDPCounts=countSDPCandidates(v.description.sdp);renderDiagnostics(s);for(const c of s.remoteCandidates.splice(0))await s.pc.addIceCandidate(c);if(s.role===1){await s.pc.setLocalDescription(await s.pc.createAnswer());await sendDescription(s);}return;}
- if(v.kind==='ice'&&typeof v.candidate?.candidate==='string'&&!/\btyp relay\b/i.test(v.candidate.candidate)){countCandidate(s,'remote',v.candidate);if(s.pc.remoteDescription)await s.pc.addIceCandidate(v.candidate);else s.remoteCandidates.push(v.candidate);return;}throw Error('Invalid signaling payload');
+ if(v.kind==='sdp'||v.kind==='ice'){
+  s.diag.remoteBuild=v.build===BUILD?BUILD:'legacy or incompatible';
+  if(v.build!==BUILD||v.kind==='ice'){stage(s,'peer version mismatch');fail('نسخه دو گوشی یکسان نیست؛ هر دو باید گپ مستقیم v6 را باز کنند و لینک جدید بسازند.');return;}
+  if(s.pc.remoteDescription)throw Error('Duplicate SDP');
+  const counts=validatePeerDescription(v,s.role===1?'offer':'answer');
+  s.diag.remoteSDPCounts=counts;renderDiagnostics(s);
+  await s.pc.setRemoteDescription(v.description);requireCurrent(s);s.diag.remoteSDP=true;renderDiagnostics(s);
+  if(s.role===1){await s.pc.setLocalDescription(await s.pc.createAnswer());await sendDescription(s);}return;
+ }throw Error('Invalid signaling payload');
 }
 async function connect(){resetSession();status('در حال آماده‌سازی اتصال…');$('create').disabled=true;$('join').disabled=true;$('retry').disabled=true;$('error').textContent='';$('diagnostics').hidden=true;$('diagnosticText').textContent='';$('failureReport').hidden=true;$('copyFailure').hidden=true;$('retry').hidden=true;$('newRoom').hidden=true;const e=epoch;try{endpoint=workerURL($('endpoint').value);if(!secret)throw Error('لینک دعوت نامعتبر است.');keys=await roomKeys(secret);if(e!==epoch)return;$('create').disabled=false;$('join').disabled=false;$('retry').disabled=false;showInvite();$('create').hidden=true;$('join').hidden=true;$('endpoint').readOnly=true;
- const s={diag:{local:{},remote:{},errors:[],stage:'signaling',localSDP:false,remoteSDP:false},epoch,role:null,session:null,pc:null,dc:null,connected:false,pathOK:false,hello:false,ack:false,remoteCandidates:[],seenSignal:new Set(),seenData:new Set(),received:new Set(),pending:new Map(),sigIn:Promise.resolve(),sigOut:Promise.resolve(),dataIn:Promise.resolve(),dataOut:Promise.resolve()};active=s;
+ const s={diag:{local:{},remote:{},errors:[],stage:'signaling',localSDP:false,remoteSDP:false},epoch,role:null,session:null,pc:null,dc:null,connected:false,pathOK:false,hello:false,ack:false,seenSignal:new Set(),seenData:new Set(),received:new Set(),pending:new Map(),sigIn:Promise.resolve(),sigOut:Promise.resolve(),dataIn:Promise.resolve(),dataOut:Promise.resolve()};active=s;
  status('در حال اتصال به هماهنگ‌کننده…');$('signalState').textContent='در حال اتصال';s.ws=new WebSocket(`${endpoint}/room/${keys.room}`);s.timeout=setTimeout(()=>{if(current(s))fail('Worker در ۱۵ ثانیه پاسخ نداد؛ دسترسی اینترنت به آدرس Worker را بررسی کنید.');},15000);
  s.ws.onopen=()=>{if(!current(s))return;clearTimeout(s.timeout);$('signalState').textContent='متصل';status('منتظر ورود نفر دوم…');s.timeout=setTimeout(()=>{if(current(s)&&!s.connected)fail('زمان انتظار تمام شد؛ دوباره متصل شوید.');},300000);};s.ws.onmessage=event=>{s.sigIn=s.sigIn.then(()=>handleSignal(s,JSON.parse(event.data))).catch(err=>{if(current(s)&&!s.connected){stage(s,`signaling error: ${err?.name||'Error'}`);fail('هماهنگی یا اعتبارسنجی اتصال ناموفق بود.');}});};
  s.ws.onclose=()=>{if(!current(s))return;$('signalState').textContent='قطع';if(!s.pc&&!s.connected)fail('هماهنگ‌کننده در دسترس نیست یا اتاق پر است.');else if(!s.connected){s.diag.stage+=' / signaling closed';renderDiagnostics(s);}};s.ws.onerror=()=>{if(current(s)&&!s.pc)fail('اتصال به Worker ناموفق بود.');};
  }catch(err){if(e===epoch)fail(err.message||'خطا در اتصال');}}
 $('create').onclick=()=>{try{if(!window.isSecureContext||!window.crypto?.subtle||!window.RTCPeerConnection)throw Error('این مرورگر از WebRTC و رمزنگاری در HTTPS پشتیبانی نمی‌کند؛ صفحه را در Safari باز کنید.');secret=random(32);connect();}catch(err){fail(err.message||'ساخت گفت‌وگو ناموفق بود.');}};$('join').onclick=connect;$('retry').onclick=connect;
-$('newRoom').onclick=()=>{resetSession();$('failureReport').hidden=true;$('copyFailure').hidden=true;$('diagnostics').hidden=true;secret='';keys=undefined;history.replaceState(null,'',location.pathname);$('endpoint').readOnly=false;$('create').hidden=false;$('join').hidden=true;$('inviteBox').hidden=true;$('retry').hidden=true;$('newRoom').hidden=true;$('error').textContent='';$('messages').querySelectorAll('.bubble').forEach(el=>el.remove());status('آماده اتصال');};
+$('newRoom').onclick=()=>{resetSession();$('failureReport').hidden=true;$('copyFailure').hidden=true;$('diagnostics').hidden=true;secret='';keys=undefined;history.replaceState(null,'',location.pathname+'?v='+BUILD);$('endpoint').readOnly=false;$('create').hidden=false;$('join').hidden=true;$('inviteBox').hidden=true;$('retry').hidden=true;$('newRoom').hidden=true;$('error').textContent='';$('messages').querySelectorAll('.bubble').forEach(el=>el.remove());status('آماده اتصال');};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('invite').value);$('copy').textContent='کپی شد';setTimeout(()=>$('copy').textContent='کپی لینک دعوت',1500);}catch{$('invite').select();$('error').textContent='لینک را دستی کپی کنید.';}};
 $('copyFailure').onclick=async()=>{try{await navigator.clipboard.writeText($('failureReport').textContent);$('copyFailure').textContent='گزارش کپی شد';}catch{$('failureReport').focus();}};
 $('copyDiagnostics').onclick=async()=>{try{await navigator.clipboard.writeText($('diagnosticText').textContent);$('copyDiagnostics').textContent='گزارش کپی شد';}catch{$('error').textContent='از گزارش اتصال اسکرین‌شات بگیرید.';}};

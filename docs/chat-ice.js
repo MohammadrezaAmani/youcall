@@ -19,3 +19,14 @@ export function countSDPCandidates(sdp){
  }
  return counts;
 }
+
+// The signaling payload is encrypted and authenticated; the build marker is inside it.
+export const BUILD='6';
+export function validatePeerDescription(value,expectedType){
+ if(value?.kind!=='sdp'||value.build!==BUILD)throw Error('Peer version mismatch');
+ const d=value.description;
+ if(d?.type!==expectedType||typeof d.sdp!=='string')throw Error('Invalid SDP');
+ const counts=countSDPCandidates(d.sdp);
+ if(counts.relay||/\btyp relay\b/i.test(d.sdp))throw Error('Relay candidate not allowed');
+ return counts;
+}
