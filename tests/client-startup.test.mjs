@@ -29,6 +29,6 @@ test('client starts with configured Worker and creates an invitation on click', 
   assert.equal(get('diagnostics').hidden,false);
   assert.equal(get('failureReport').hidden,false);
   assert.equal(get('copyFailure').hidden,false);
-  assert.match(get('failureReport').textContent,/Build: v4/);
+  assert.match(get('failureReport').textContent,/Build: v5/);
   assert.match(get('failureReport').textContent,/Failure:.*Worker/);
 });
